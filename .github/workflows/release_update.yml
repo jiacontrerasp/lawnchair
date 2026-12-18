@@ -23,7 +23,7 @@ on:
 jobs:
   build-release-apk:
     runs-on: ubuntu-latest
-    if: endsWith(github.ref, '-alpha') || endsWith(github.ref, '-beta') || endsWith(github.ref, '-rc') || endsWith(github.ref, '-stable')
+    if: github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/heads/release/') || github.ref == 'refs/heads/main'
     permissions:
       id-token: write
       attestations: write
@@ -38,7 +38,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Write sign info
         id: sign-release-apk
-        if: github.repository_owner == 'LawnchairLauncher'
+        if: github.repository_owner == 'jiacontrerasp'
         run: |
           if [ ! -z "${{ secrets.KEYSTORE }}" ]; then
             echo storePassword='${{ secrets.KEYSTORE_PASSWORD }}' >> keystore.properties
@@ -47,21 +47,29 @@ jobs:
             echo storeFile='${{ github.workspace }}/key.jks' >> keystore.properties
             echo ${{ secrets.KEYSTORE }} | base64 --decode > ${{ github.workspace }}/key.jks
           fi
-      - name: Build release APK
-        run: ./gradlew assembleLawnWithQuickstepGithubRelease
-      - name: Rename artifact
+      - name: Build release APK & AAB
+        run: ./gradlew assembleLawnWithQuickstepGithubRelease bundleLawnWithQuickstepPlayRelease
+      - name: Rename artifacts
         env:
           ARTIFACT_NAME: ${{ github.event.inputs.artifactName }}
-        run: mv build/outputs/apk/**/**/*.apk "$ARTIFACT_NAME"
-      - name: Attest
+        run: |
+          BASE_NAME="${ARTIFACT_NAME%.apk}"
+          mkdir -p release-dist
+          mv build/outputs/apk/**/**/*.apk "release-dist/${BASE_NAME}.apk"
+          mv build/outputs/bundle/**/*.aab "release-dist/${BASE_NAME}.aab"
+      - name: Attest APK
         uses: actions/attest-build-provenance@v4
         with:
-          subject-path: ${{ github.event.inputs.artifactName }}
+          subject-path: release-dist/*.apk
+      - name: Attest AAB
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: release-dist/*.aab
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
           name: Release APK
-          path: ${{ github.event.inputs.artifactName }}
+          path: release-dist/*
 
   publish-github-release:
     runs-on: ubuntu-latest
@@ -82,7 +90,9 @@ jobs:
           prerelease: ${{ github.event.inputs.prerelease }}
           draft: true
           body_path: ${{ github.workspace }}/GITHUB_CHANGELOG.md
-          files: artifacts/release-apk/${{ github.event.inputs.artifactName }}
+          files: |
+            artifacts/release-apk/*.apk
+            artifacts/release-apk/*.aab
           name: ${{ github.event.inputs.releaseName }}
 
   publish-telegram-update-post:

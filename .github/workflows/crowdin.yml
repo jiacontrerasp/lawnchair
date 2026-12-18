@@ -11,7 +11,7 @@ jobs:
 
   synchronize-with-crowdin:
     name: Synchronize with Crowdin
-    if: github.repository_owner == 'LawnchairLauncher'
+    if: github.repository_owner == 'jiacontrerasp'
     runs-on: ubuntu-latest
     steps:
 
@@ -24,9 +24,8 @@ jobs:
         upload_translations: false
         upload_sources: true
         download_translations: true
-        localization_branch_name: 16-dev-localization
+        localization_branch_name: develop-localization
         create_pull_request: true
-        base_url: 'https://lawnchair.crowdin.com'
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         CROWDIN_PROJECT_ID: ${{ secrets.CROWDIN_PROJECT_ID }}

@@ -3,7 +3,9 @@ name: CI
 on:
   push:
     branches:
-      - '*-dev'
+      - 'develop'
+      - 'release/*'
+      - 'main'
     paths-ignore:
       - '.idea/**'
       - '.gitattributes'
@@ -33,7 +35,13 @@ jobs:
   build-debug-apk:
     strategy:
       matrix:
-        build-variant: [ assembleLawnWithQuickstepNightlyRelease, assembleLawnWithQuickstepGithubDebug, assembleLawnWithQuickstepPlayDebug ]
+        build-variant:
+          - assembleLawnWithQuickstepNightlyRelease
+          - assembleLawnWithQuickstepGithubDebug
+          - assembleLawnWithQuickstepPlayDebug
+          - assembleLawnWithQuickstepGithubRelease
+          - bundleLawnWithQuickstepPlayRelease
+          - bundleLawnWithQuickstepGithubRelease
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -47,7 +55,7 @@ jobs:
         with:
           cache-encryption-key: Da25KUVSE5jbGds2zXmfXw==
       - name: Write sign info
-        if: github.repository_owner == 'LawnchairLauncher'
+        if: github.repository_owner == 'jiacontrerasp'
         run: |
           if [ ! -z "${{ secrets.KEYSTORE }}" ]; then
             echo storePassword='${{ secrets.KEYSTORE_PASSWORD }}' >> keystore.properties
@@ -62,7 +70,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.build-variant }}
-          path: build/outputs/apk/**/*.apk
+          path: |
+            build/outputs/apk/**/*.apk
+            build/outputs/bundle/**/*.aab
 
   check-style:
     runs-on: ubuntu-latest
@@ -79,7 +89,7 @@ jobs:
 
   send-notifications:
     runs-on: ubuntu-latest
-    if: github.repository_owner == 'LawnchairLauncher'
+    if: github.repository_owner == 'jiacontrerasp'
     needs: build-debug-apk
     steps:
       - uses: actions/checkout@v7
@@ -143,25 +153,72 @@ jobs:
       - id: publishing-status
         run: echo "publish_nightly=${{ env.PUBLISH_NIGHTLY }}" >> "$GITHUB_OUTPUT"
 
-  nightly-release:
+  auto-release:
     runs-on: ubuntu-latest
     needs: final-status
-    if: needs.final-status.outputs.publish_nightly == 'true' && github.repository_owner == 'LawnchairLauncher' && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/') && endsWith(github.ref, '-dev')
+    if: >-
+      needs.final-status.outputs.publish_nightly == 'true' &&
+      github.repository_owner == 'jiacontrerasp' &&
+      github.event_name == 'push' &&
+      (github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/heads/release/') || github.ref == 'refs/heads/main')
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          name: assembleLawnWithQuickstepNightlyRelease
-      # Note the # and () symbols are not supported in GitHub Release filenames, even manually
-      - name: Export APK_NAME for later use
-        run: echo "APK_NAME=Lawnchair.Debug.${{ github.ref_name }}.Nightly-CI_${{ github.run_number }}-$(echo ${{ github.sha }} | cut -c1-7).apk" >> $GITHUB_ENV
-      - name: Rename .apk file
-        run: mv "./lawnWithQuickstepNightly/release/"*.apk "./$APK_NAME"
-      - name: Delete release if exist then create release
+          name: assembleLawnWithQuickstepGithubRelease
+          path: release-artifacts/apk
+      - uses: actions/download-artifact@v8
+        with:
+          name: bundleLawnWithQuickstepPlayRelease
+          path: release-artifacts/aab
+      - name: Prepare release metadata and filenames
+        id: release-meta
+        run: |
+          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
+          BRANCH="${{ github.ref_name }}"
+          if [[ "$BRANCH" == "develop" ]]; then
+            TAG="alpha"
+            TITLE="Lawnchair Alpha (develop)"
+            PRERELEASE_FLAG="-p"
+            SUFFIX="alpha"
+          elif [[ "$BRANCH" == release/* ]]; then
+            VERSION="${BRANCH#release/}"
+            TAG="v${VERSION}-dev"
+            TITLE="Lawnchair ${VERSION} (dev)"
+            PRERELEASE_FLAG="-p"
+            SUFFIX="${VERSION}-dev"
+          else
+            TAG="stable"
+            TITLE="Lawnchair Stable"
+            PRERELEASE_FLAG=""
+            SUFFIX="stable"
+          fi
+
+          APK_SRC=$(find release-artifacts/apk -name "*.apk" | head -n 1)
+          AAB_SRC=$(find release-artifacts/aab -name "*.aab" | head -n 1)
+          APK_NAME="Lawnchair.${SUFFIX}.CI_${{ github.run_number }}-${SHORT_SHA}.apk"
+          AAB_NAME="Lawnchair.${SUFFIX}.CI_${{ github.run_number }}-${SHORT_SHA}.aab"
+
+          mkdir -p dist
+          cp "$APK_SRC" "dist/$APK_NAME"
+          cp "$AAB_SRC" "dist/$AAB_NAME"
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "title=$TITLE" >> "$GITHUB_OUTPUT"
+          echo "prerelease_flag=$PRERELEASE_FLAG" >> "$GITHUB_OUTPUT"
+          echo "apk_path=dist/$APK_NAME" >> "$GITHUB_OUTPUT"
+          echo "aab_path=dist/$AAB_NAME" >> "$GITHUB_OUTPUT"
+      - name: Publish GitHub Release (APK + AAB)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release view "nightly" && gh release delete "nightly" -y --cleanup-tag
-          gh release create "nightly" "./$APK_NAME" -p -t "Lawnchair Nightly" --generate-notes
+          TAG="${{ steps.release-meta.outputs.tag }}"
+          gh release view "$TAG" && gh release delete "$TAG" -y --cleanup-tag || true
+          gh release create "$TAG" \
+            "${{ steps.release-meta.outputs.apk_path }}" \
+            "${{ steps.release-meta.outputs.aab_path }}" \
+            ${{ steps.release-meta.outputs.prerelease_flag }} \
+            -t "${{ steps.release-meta.outputs.title }}" \
+            --generate-notes
