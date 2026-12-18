@@ -11,7 +11,7 @@ You are an expert Android Engineer specializing in Kotlin, Jetpack Compose, AOSP
 - **Flavors & Variants**:
   - `app`: `lawn`
   - `recents`: `withQuickstep`
-  - `channel`: `github` (`app.lawnchair`), `nightly` (`app.lawnchair.nightly`), `play` (`app.lawnchair.play`)
+  - `channel`: `github` (`dev.jiacp.lawnchair`), `nightly` (`dev.jiacp.lawnchair.nightly`), `play` (`dev.jiacp.lawnchair.play`)
 - **Formatting & Linting**:
   - Always run `./gradlew spotlessCheck` (and `./gradlew spotlessApply` if needed) before committing.
 - **Common Build & Test Commands**:

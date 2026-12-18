@@ -267,17 +267,17 @@ android {
         }
 
         github {
-            applicationId 'app.lawnchair'
+            applicationId 'dev.jiacp.lawnchair'
             dimension "channel"
         }
 
         nightly {
-            applicationId 'app.lawnchair.nightly'
+            applicationId 'dev.jiacp.lawnchair.nightly'
             dimension "channel"
         }
 
         play {
-            applicationId "app.lawnchair.play"
+            applicationId "dev.jiacp.lawnchair.play"
             dimension "channel"
             isDefault true
         }

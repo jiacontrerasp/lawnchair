@@ -32,7 +32,7 @@ env:
   PUBLISH_NIGHTLY: true
 
 jobs:
-  build-debug-apk:
+  build-artifacts:
     strategy:
       matrix:
         build-variant:
@@ -64,7 +64,7 @@ jobs:
             echo storeFile='${{ github.workspace }}/key.jks' >> keystore.properties
             echo ${{ secrets.KEYSTORE }} | base64 --decode > ${{ github.workspace }}/key.jks
           fi
-      - name: Build APK
+      - name: Build APK & AAB
         run: ./gradlew ${{ matrix.build-variant }}
       - name: Upload artifact
         uses: actions/upload-artifact@v7
@@ -90,7 +90,7 @@ jobs:
   send-notifications:
     runs-on: ubuntu-latest
     if: github.repository_owner == 'jiacontrerasp'
-    needs: build-debug-apk
+    needs: build-artifacts
     steps:
       - uses: actions/checkout@v7
         with:
@@ -123,7 +123,7 @@ jobs:
   crowdin-auto-merge:
     runs-on: ubuntu-latest
     if: github.event.pull_request.user.login == 'lawnchair-bot' && github.event.pull_request.title == 'New Crowdin translations by Github Action'
-    needs: build-debug-apk
+    needs: build-artifacts
     steps:
       - env:
           GH_TOKEN: ${{ secrets.LAWNCHAIR_BOT_TOKEN }}
@@ -135,7 +135,7 @@ jobs:
   # Status check that is required in branch protection rules.
   final-status:
     needs:
-      - build-debug-apk
+      - build-artifacts
       - check-style
     runs-on: ubuntu-slim
     if: always()
